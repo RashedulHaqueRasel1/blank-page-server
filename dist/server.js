@@ -27,9 +27,8 @@ function main() {
             yield (0, openapi_1.default)();
             yield prisma_1.default.$connect();
             console.log('🗄️  Database connected successfully');
-            (0, mailer_1.verifySmtpConnection)()
-                .then(() => console.log('📧 SMTP connection verified'))
-                .catch((error) => console.warn('📧 SMTP connection could not be verified:', (error === null || error === void 0 ? void 0 : error.message) || error));
+            (0, mailer_1.verifyEmailService)()
+                .catch((error) => console.warn('📧 Email service could not be verified:', (error === null || error === void 0 ? void 0 : error.message) || error));
             const server = http_1.default.createServer(app_1.default);
             (0, socket_1.initSocket)(server);
             server.listen(config_1.default.port, () => {
