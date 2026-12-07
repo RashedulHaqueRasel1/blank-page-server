@@ -15,9 +15,6 @@ const auth = (...requiredRoles: string[]) => async (req: Request, res: Response,
       token = token.slice(7);
     }
 
-    console.log('DEBUG: JWT_SECRET in auth:', config.jwt_secret);
-    console.log('DEBUG: Token in auth:', token);
-
     const verifiedUser = jwt.verify(
       token,
       config.jwt_secret as string

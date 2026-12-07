@@ -50,7 +50,8 @@ const fetchGeoLocation = (ip, subscriberId) => __awaiter(void 0, void 0, void 0,
 const subscribe = (email, ip, userAgent) => __awaiter(void 0, void 0, void 0, function* () {
     const normalizedEmail = email.trim().toLowerCase();
     const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const verificationExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const otpExpiryMs = (config_1.default.otp_expires_in_minutes || 5) * 60 * 1000;
+    const verificationExpiresAt = new Date(Date.now() + otpExpiryMs);
     // Check if email belongs to a registered user
     const registeredUser = yield prisma_1.default.user.findUnique({ where: { email: normalizedEmail } });
     const normalizedIp = ip === '::ffff:127.0.0.1' ? '127.0.0.1' : ip;
@@ -97,34 +98,33 @@ const verifySubscriberEmail = (email, code) => __awaiter(void 0, void 0, void 0,
     if (!subscriber) {
         throw new ApiError_1.default(404, 'Subscriber not found');
     }
-    if (subscriber.isVerified) {
-        if (subscriber.backupToken) {
-            return subscriber;
-        }
-        return prisma_1.default.subscriber.update({
-            where: { email: normalizedEmail },
-            data: { backupToken: crypto_1.default.randomBytes(32).toString('hex') },
-        });
-    }
+    // Single-Use Enforcement: If code was already used or not generated, reject immediately
     if (!subscriber.verificationCode || !subscriber.verificationExpiresAt) {
-        throw new ApiError_1.default(400, 'No verification code found. Please request a new code.');
+        throw new ApiError_1.default(400, 'This verification code has already been used or is invalid. Please request a new code.');
     }
+    // Expiry check
     if (subscriber.verificationExpiresAt < new Date()) {
         throw new ApiError_1.default(400, 'Verification code expired. Please request a new code.');
     }
+    // Code match check
     if (subscriber.verificationCode !== code.trim()) {
         throw new ApiError_1.default(400, 'Invalid verification code');
     }
+    // Mark as verified and immediately consume OTP code (Single-Use Only)
     const verifiedSubscriber = yield prisma_1.default.subscriber.update({
         where: { email: normalizedEmail },
         data: {
             isVerified: true,
-            verifiedAt: new Date(),
-            verificationCode: null,
+            verifiedAt: subscriber.verifiedAt || new Date(),
+            verificationCode: null, // Instantly burn the code so it cannot be reused
             verificationExpiresAt: null,
-            backupToken: crypto_1.default.randomBytes(32).toString('hex'),
+            backupToken: subscriber.backupToken || crypto_1.default.randomBytes(32).toString('hex'),
         },
     });
+    // Send welcome email on first verification
+    if (!subscriber.isVerified) {
+        (0, mailer_1.sendThankYouEmail)(normalizedEmail).catch((err) => console.error('Failed to send thank you email on verification:', err));
+    }
     return verifiedSubscriber;
 });
 const getOrCreateBackupToken = (email) => __awaiter(void 0, void 0, void 0, function* () {
